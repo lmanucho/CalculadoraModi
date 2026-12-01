@@ -11,10 +11,10 @@ import tempfile
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
     QLabel, QStackedWidget, QFrame, QApplication, QTextBrowser, QSizePolicy, QToolButton,
-    QGraphicsOpacityEffect, QMenu, QColorDialog
+    QGraphicsOpacityEffect, QMenu, QColorDialog, QLineEdit, QPlainTextEdit
 )
 from PyQt6.QtCore import Qt, QEasingCurve, QPoint, QSettings, QSize
-from PyQt6.QtGui import QKeySequence, QShortcut, QFontDatabase, QActionGroup, QColor
+from PyQt6.QtGui import QKeySequence, QShortcut, QFontDatabase, QActionGroup, QColor, QIntValidator
 from gui.modules.ecuaciones_widget import EcuacionesWidget
 from gui.modules.transformaciones_widget import TransformacionesWidget
 from gui.modules.operaciones_widget import OperacionesWidget
@@ -25,6 +25,8 @@ from gui.modules.metodos_numericos_widget import MetodosNumericosWidget
 from gui.modules.iterativos_widget import IterativosWidget
 from gui.modules.newton_widget import NewtonWidget
 from gui.modules.guia_widget import GuiaWidget, SelectorGuia
+from gui.simulador import SimuladorModulo
+from core.guia import TOTAL, formato_papel
 from core.newton import CRITERIO
 from gui.styles import construir_estilo, colores_enfasis, TEMAS, ENFASIS
 from gui.componentes import BotonIcono, icono, icono_estados
@@ -230,6 +232,8 @@ class MainWindow(QMainWindow):
         self.enfasis = self.ajustes.value("enfasis", "") or ""
         self._panel_abierto = None
         self.init_ui()
+        self.simulador = SimuladorModulo(self)
+        QApplication.instance().installEventFilter(self.simulador)
         self._crear_atajos()
         self.aplicar_tema(self.tema)
         # Si el usuario cambia el modo del sistema con la app abierta, se actualiza sola
@@ -273,7 +277,13 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         for w in self.modulos:
             self.stack.addWidget(w)
-        columna.addWidget(self.stack, 1)
+        cuerpo = QHBoxLayout()
+        cuerpo.setContentsMargins(0, 0, 0, 0)
+        cuerpo.setSpacing(0)
+        cuerpo.addWidget(self.stack, 1)
+        self.panel_papel = self._crear_panel_papel()
+        cuerpo.addWidget(self.panel_papel)
+        columna.addLayout(cuerpo, 1)
         main_layout.addLayout(columna, 1)
 
         # Capas superpuestas: fondo, menú de módulos y panel de teoremas
@@ -401,11 +411,15 @@ class MainWindow(QMainWindow):
         for w in self.modulos:
             selector = SelectorGuia(claves[w]) if w in claves else None
             if selector:
-                selector.elegido.connect(self.abrir_desde_guia)
+                selector.elegido.connect(self.armar_desde_guia)
                 lay.addWidget(selector)
             self.selectores_guia.append(selector)
 
         lay.addStretch()
+
+        self.btn_papel = BotonIcono("papel", "")
+        self.btn_papel.clicked.connect(self.alternar_panel_papel)
+        lay.addWidget(self.btn_papel)
 
         self.btn_teoremas = BotonIcono("ayuda", "Teoremas clave del módulo")
         self.btn_teoremas.clicked.connect(self.abrir_teoremas)
@@ -486,11 +500,63 @@ class MainWindow(QMainWindow):
         sheet.hide()
         return sheet
 
+    def _crear_panel_papel(self):
+        panel = QFrame()
+        panel.setObjectName("PaperPane")
+        panel.setFixedWidth(430)
+        lay = QVBoxLayout(panel)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(8)
+        cab = QHBoxLayout()
+        cab.setContentsMargins(2, 0, 0, 0)
+        self.input_papel = QLineEdit()
+        self.input_papel.setObjectName("PaperInput")
+        self.input_papel.setValidator(QIntValidator(1, TOTAL, self))
+        self.input_papel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.input_papel.setFixedSize(64, 30)
+        self.input_papel.returnPressed.connect(self._al_escribir_papel)
+        cab.addWidget(self.input_papel)
+        cab.addStretch()
+        self.btn_cerrar_papel = BotonIcono("cerrar", "", 16)
+        self.btn_cerrar_papel.clicked.connect(panel.hide)
+        cab.addWidget(self.btn_cerrar_papel)
+        lay.addLayout(cab)
+        self.txt_papel = QPlainTextEdit()
+        self.txt_papel.setObjectName("PaperText")
+        self.txt_papel.setReadOnly(True)
+        self.txt_papel.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        lay.addWidget(self.txt_papel, 1)
+        panel.hide()
+        return panel
+
+    def alternar_panel_papel(self):
+        if not self.panel_papel.isHidden():
+            self.panel_papel.hide()
+        else:
+            self.panel_papel.show()
+            if not self.txt_papel.toPlainText():
+                self.input_papel.setFocus()
+
+    def _al_escribir_papel(self):
+        txt = self.input_papel.text().strip()
+        if txt.isdigit():
+            n = int(txt)
+            if 1 <= n <= TOTAL:
+                self.mostrar_en_papel(n)
+
+    def mostrar_en_papel(self, numero: int):
+        if not (1 <= numero <= TOTAL):
+            return
+        self.input_papel.setText(str(numero))
+        self.txt_papel.setPlainText(formato_papel(numero))
+        self.txt_papel.verticalScrollBar().setValue(0)
+
     def _crear_atajos(self):
         for i in range(min(9, len(self.modulos))):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda k=i: self.activar_modulo(k))
         # La Guía del Examen (décimo módulo) usa Ctrl+G
         QShortcut(QKeySequence("Ctrl+G"), self, activated=lambda: self.activar_modulo(self.modulos.index(self.guia_widget)))
+        QShortcut(QKeySequence("Ctrl+H"), self, activated=self.alternar_panel_papel)
         QShortcut(QKeySequence("Ctrl+M"), self, activated=self.abrir_menu)
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self._accion_principal)
         QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self._accion_principal)
@@ -513,6 +579,26 @@ class MainWindow(QMainWindow):
                 if w:
                     w.setVisible(i == idx)
         self.txt_teoremas.setPlainText(TEOREMAS[idx])
+
+    def armar_desde_guia(self, datos):
+        """Cambia al módulo correspondiente, lo deja vacío y arma la escritura simulada."""
+        numero = datos.get("numero")
+        if numero:
+            self.mostrar_en_papel(numero)
+        if datos.get("modulo") == "papel":
+            self.simulador.desarmar()
+            self.panel_papel.show()
+            return
+        if not self.simulador.armar(datos):
+            return
+        indice = self.simulador._modulo_idx
+        selector = self.selectores_guia[indice] if indice is not None else None
+        if selector is not None:
+            for i in range(1, selector.count()):
+                dato = selector.itemData(i)
+                if dato and dato["numero"] == numero:
+                    selector.setCurrentIndex(i)
+                    break
 
     def abrir_desde_guia(self, datos):
         """Carga un ejercicio de la Guía del Examen en su módulo y lo calcula ahí."""
@@ -552,7 +638,7 @@ class MainWindow(QMainWindow):
         if selector is not None:
             for i in range(1, selector.count()):
                 dato = selector.itemData(i)
-                if dato and dato["numero"] == datos.get("numero") and dato["etiqueta"] == datos.get("etiqueta"):
+                if dato and dato["numero"] == datos.get("numero"):
                     selector.setCurrentIndex(i)
                     break
         self.activar_modulo(indice)
@@ -672,7 +758,8 @@ class MainWindow(QMainWindow):
                                             check=rutas["check"], enfasis=self.enfasis or None))
         self.acciones_tema[self.preferencia_tema].setChecked(True)
         self.acciones_enfasis[self._clave_enfasis()].setChecked(True)
-        for b in (self.btn_menu, self.btn_ajustes, self.btn_teoremas, self.btn_cerrar_menu, self.btn_cerrar_teoremas):
+        for b in (self.btn_menu, self.btn_ajustes, self.btn_papel, self.btn_teoremas,
+                  self.btn_cerrar_menu, self.btn_cerrar_teoremas, self.btn_cerrar_papel):
             b.aplicar_tema(paleta)
         self.btn_ajustes_menu.setIcon(icono("ajustes", paleta["muted"], 18))
         for b in self.items_riel:

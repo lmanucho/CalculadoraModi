@@ -119,6 +119,12 @@ def _trazos(nombre):
         p.moveTo(3.5, 8.5); p.lineTo(6.5, 11.5); p.lineTo(12.5, 4.5)
     elif nombre == "chevron":
         p.moveTo(4.5, 6.5); p.lineTo(8, 10); p.lineTo(11.5, 6.5)
+    elif nombre == "papel":
+        p.moveTo(4, 2.5); p.lineTo(10, 2.5); p.lineTo(12.5, 5); p.lineTo(12.5, 13.5)
+        p.lineTo(4, 13.5); p.closeSubpath()
+        p.moveTo(9.5, 2.5); p.lineTo(9.5, 5.5); p.lineTo(12.5, 5.5)
+        for y in (7.8, 10.2):
+            p.moveTo(5.8, y); p.lineTo(10.7, y)
     return p
 
 

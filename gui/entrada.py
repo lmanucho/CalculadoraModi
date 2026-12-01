@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
     QStyledItemDelegate, QStyleOptionViewItem, QStyle
 )
 from PyQt6.QtGui import QPen, QColor, QFont
-from PyQt6.QtCore import Qt, QSize, pyqtSignal
+from PyQt6.QtCore import Qt, QSize, QTimer, pyqtSignal
 from fractions import Fraction
 from PyQt6.QtWidgets import QMessageBox
 from core.parser import parse_expresion
@@ -370,10 +370,13 @@ class TecladoMatematico(Tarjeta):
             self.teclas_funcion.append(b)
         self._cambiar_juego(0)
 
+        self._mapa_teclas = {}
         for etiqueta, ins, fila, col, ancho, tipo in TECLAS_NUMERICAS:
             b = self._tecla(etiqueta, tipo)
             b.clicked.connect(lambda _, t=ins: self.insertar(t))
             grid.addWidget(b, fila, col, 1, ancho)
+            self._mapa_teclas[ins] = b
+            self._mapa_teclas[etiqueta] = b
 
         self.tecla_borrar = self._tecla("", "op")
         self.tecla_borrar.setToolTip("Borrar")
@@ -386,8 +389,13 @@ class TecladoMatematico(Tarjeta):
         self.tecla_enter.setIconSize(QSize(22, 22))
         self.tecla_enter.clicked.connect(self.enter)
         grid.addWidget(self.tecla_enter, 2, 9, 2, 1)
+        self._mapa_teclas["enter"] = self.tecla_enter
 
         self.lay.addLayout(grid, 1)
+        self._resaltado_actual = None
+        self._timer_resaltado = QTimer(self)
+        self._timer_resaltado.setSingleShot(True)
+        self._timer_resaltado.timeout.connect(self._limpiar_resaltado)
 
     def _tecla(self, texto, tipo):
         b = QPushButton(texto)
@@ -408,6 +416,30 @@ class TecladoMatematico(Tarjeta):
     def aplicar_tema(self, paleta):
         self.tecla_borrar.setIcon(icono("retroceso", paleta["muted"], 22))
         self.tecla_enter.setIcon(icono("enter", paleta.get("on_red", "#FFFFFF"), 22))
+
+    def resaltar_tecla(self, simbolo: str, duracion_ms: int = 140):
+        """Resalta temporalmente la tecla virtual correspondiente al símbolo."""
+        self._limpiar_resaltado()
+        boton = self._mapa_teclas.get(simbolo)
+        if boton is None:
+            for b in self.teclas_funcion:
+                if b.text() == simbolo or b.property("ins") == simbolo:
+                    boton = b
+                    break
+        if boton is None:
+            return
+        self._resaltado_actual = boton
+        boton.setProperty("activo", "true")
+        boton.style().unpolish(boton)
+        boton.style().polish(boton)
+        self._timer_resaltado.start(duracion_ms)
+
+    def _limpiar_resaltado(self):
+        if self._resaltado_actual is not None:
+            self._resaltado_actual.setProperty("activo", "false")
+            self._resaltado_actual.style().unpolish(self._resaltado_actual)
+            self._resaltado_actual.style().polish(self._resaltado_actual)
+            self._resaltado_actual = None
 
     # ── Tablas conectadas ───────────────────────────────────────────
 

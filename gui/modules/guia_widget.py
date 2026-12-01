@@ -13,6 +13,7 @@ import html
 import random
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QIntValidator
 from PyQt6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPushButton, QSplitter, QTextBrowser, QAbstractItemView, QComboBox, QMenu,
@@ -468,47 +469,51 @@ class GuiaWidget(QWidget):
 
 
 class SelectorGuia(QComboBox):
-    """Combo «Guía del examen» de la barra de cada módulo.
+    """Combo discreto «Guía del examen» en la barra de cada módulo.
 
-    Lista solo los numerales (y sus partes) que se resuelven en ese módulo. Al elegir
-    uno, la ventana principal carga sus datos y lo calcula.
+    Muestra únicamente los números de ejercicio (1..131) sin nombres, descripciones
+    ni subíndices decimales. Al elegir uno, la ventana principal cambia al módulo
+    correspondiente y arma la escritura simulada.
     """
 
     elegido = pyqtSignal(dict)
 
-    def __init__(self, modulo: str, parent=None):
+    def __init__(self, modulo: str = "", parent=None):
         super().__init__(parent)
-        self.addItem("Guía del examen")
-        partes = por_modulo(modulo)
-        conteo = {}
-        for numero, _ in partes:
-            conteo[numero] = conteo.get(numero, 0) + 1
-        anterior = None
-        for numero, carga in partes:
-            # Si la parte no lleva el nombre del ejercicio («det(A)», «1) u + v»…), se pone
-            # encima un encabezado gris con el ejercicio, como las secciones de un menú
-            generica = conteo[numero] > 1 or carga["etiqueta"] != titulo(numero)
-            if generica and numero != anterior:
-                self._encabezado(titulo(numero))
-            self.addItem(f"{numero} · {carga['etiqueta']}", dict(carga, numero=numero))
-            anterior = numero
-        self.setToolTip("Carga un ejercicio de la guía con sus datos y lo calcula")
-        # Mismo tamaño que el combo «Ejemplos» de los módulos
+        self.addItem("")
+        from core.guia.cargas import cargas
+        for numero in range(1, TOTAL + 1):
+            partes = cargas(numero)
+            elegida = self._parte_principal(partes) if partes else {"modulo": "papel", "etiqueta": str(numero)}
+            self.addItem(str(numero), dict(elegida, numero=numero))
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.lineEdit().setPlaceholderText("Guía del examen")
+        self.lineEdit().setValidator(QIntValidator(1, TOTAL, self))
+        self.lineEdit().returnPressed.connect(self._al_escribir)
+        self.setToolTip("Escribe o selecciona un número de ejercicio (1 a 131)")
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.setMinimumContentsLength(14)
-        self.view().setMinimumWidth(340)
+        self.view().setMinimumWidth(140)
         self.setFixedHeight(32)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.activated.connect(self._al_activar)
 
-    def _encabezado(self, texto: str):
-        """Fila no seleccionable que agrupa las partes de un mismo ejercicio."""
-        self.addItem(texto)
-        item = self.model().item(self.count() - 1)
-        item.setFlags(Qt.ItemFlag.NoItemFlags)
-        fuente = item.font()
-        fuente.setBold(True)
-        item.setFont(fuente)
+    @staticmethod
+    def _parte_principal(partes: list[dict]) -> dict:
+        for c in partes:
+            if c.get("modulo") in ("inversa", "lu"):
+                return c
+        return partes[0]
+
+    def _al_escribir(self):
+        texto = self.lineEdit().text().strip()
+        if not texto.isdigit():
+            return
+        idx = self.findText(texto)
+        if idx > 0:
+            self.setCurrentIndex(idx)
+            self._al_activar(idx)
 
     def _al_activar(self, indice: int):
         carga = self.itemData(indice)

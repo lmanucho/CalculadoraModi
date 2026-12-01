@@ -164,34 +164,67 @@ class TestCargasPorParte(unittest.TestCase):
         self.assertEqual(sum(len(cargas(n)) for n in range(1, TOTAL + 1)), 215)
 
     def test_selector_de_cada_modulo_carga_todo(self):
+        from PyQt6.QtGui import QKeyEvent
+        from PyQt6.QtCore import QEvent, Qt
         w = self.w
         con_selector = [i for i, s in enumerate(w.selectores_guia) if s is not None]
         self.assertEqual(len(con_selector), 7)
-        total = 0
-        for i in con_selector:
-            selector = w.selectores_guia[i]
-            w.activar_modulo(i)
-            self.assertFalse(selector.isHidden())
-            for k in range(1, selector.count()):
-                if selector.itemData(k) is None:   # encabezado del ejercicio
+        selector = w.selectores_guia[con_selector[0]]
+        # Solo números enteros del 1 al 131 (sin nombres ni subíndices decimales)
+        self.assertEqual(selector.count() - 1, TOTAL)
+        for k in range(1, selector.count()):
+            txt = selector.itemText(k)
+            self.assertTrue(txt.isdigit(), txt)
+
+        # Cada ejercicio cambia al módulo correcto, arma el simulador (o abre el panel lateral),
+        # escribe al pulsar teclas al azar y se resuelve automáticamente al terminar
+        for k in range(1, selector.count()):
+            with self.subTest(parte=selector.itemText(k)):
+                selector.setCurrentIndex(k)
+                selector._al_activar(k)
+                if selector.itemData(k).get("modulo") == "papel":
+                    self.assertFalse(w.panel_papel.isHidden())
+                    self.assertIn("Tabla de aproximaciones", w.txt_papel.toPlainText())
+                    w.panel_papel.hide()
                     continue
-                with self.subTest(parte=selector.itemText(k)):
-                    selector.setCurrentIndex(k)
-                    selector._al_activar(k)
-                    self.assertIs(w.stack.currentWidget(), w.modulos[i])
-                    total += 1
-        self.assertEqual(total, 215)
-        # En cada selector, encabezado + parte identifican el ejercicio sin repetirse
-        for i in con_selector:
-            selector, grupo, vistos = w.selectores_guia[i], "", set()
-            for k in range(1, selector.count()):
-                if selector.itemData(k) is None:
-                    grupo = selector.itemText(k)
-                    continue
-                clave = (grupo, selector.itemText(k).split(" · ", 1)[1])
-                self.assertNotIn(clave, vistos, selector.itemText(k))
-                vistos.add(clave)
+                self.assertEqual(w.simulador.estado, "armado")
+                ev_enter = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
+                self.assertTrue(w.simulador.eventFilter(w, ev_enter))
+                self.assertEqual(w.simulador.estado, "escribiendo")
+                teclas_azar = ["5", "9", "2", "7", "3", "1", "8", "4", "6", "0"]
+                paso_seguridad = 0
+                while w.simulador.activo and paso_seguridad < 1000:
+                    ch = teclas_azar[paso_seguridad % len(teclas_azar)]
+                    ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_0, Qt.KeyboardModifier.NoModifier, ch)
+                    w.simulador.eventFilter(w, ev)
+                    paso_seguridad += 1
+                self.assertFalse(w.simulador.activo)
+        # También se puede escribir directamente el número en el selector
+        selector.lineEdit().setText("69")
+        selector._al_escribir()
+        self.assertIs(w.stack.currentWidget(), w.determinantes_widget)
+        self.assertEqual(w.simulador.estado, "armado")
+        w.simulador.desarmar()
         self.assertEqual(self.avisos, [])
+
+    def test_panel_papel_todos(self):
+        from core.guia import formato_papel
+        w = self.w
+        self.assertTrue(w.panel_papel.isHidden())
+        w.alternar_panel_papel()
+        self.assertFalse(w.panel_papel.isHidden())
+        w.input_papel.setText("80")
+        w._al_escribir_papel()
+        txt = w.txt_papel.toPlainText()
+        self.assertIn("adj(A)", txt)
+        self.assertNotIn("Por qué:", txt)
+        for n in range(1, TOTAL + 1):
+            with self.subTest(numeral=n):
+                p = formato_papel(n)
+                self.assertTrue(p.strip())
+                self.assertNotIn("Por qué:", p)
+        w.alternar_panel_papel()
+        self.assertTrue(w.panel_papel.isHidden())
 
     def test_menu_de_partes_en_la_guia(self):
         g = self.w.guia_widget
@@ -202,7 +235,7 @@ class TestCargasPorParte(unittest.TestCase):
         menu.actions()[1].trigger()
         self.assertIs(self.w.stack.currentWidget(), self.w.operaciones_widget)
         selector = self.w.selectores_guia[self.w.modulos.index(self.w.operaciones_widget)]
-        self.assertEqual(selector.currentText(), "64 · A − (5/3)·B")
+        self.assertEqual(selector.currentText(), "64")
         g.mostrar(1)
         self.assertIsNone(g.btn_abrir.menu())
 

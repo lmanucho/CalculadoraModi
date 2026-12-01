@@ -1246,3 +1246,21 @@ def resolver(numero: int) -> Solucion:
     s.cargas = cargas(numero)
     s.abrir = s.cargas[0] if s.cargas else None
     return s
+
+
+def formato_papel(numero: int) -> str:
+    """Devuelve únicamente el procedimiento matemático completo de un numeral, sin mensajes."""
+    s = resolver(numero)
+    partes = []
+    if s.planteamiento:
+        partes.append(s.planteamiento)
+    for p in s.pasos:
+        bloque = p.titulo
+        if p.detalle:
+            bloque += "\n" + p.detalle
+        partes.append(bloque)
+    if s.verificacion:
+        partes.append("\n".join(s.verificacion))
+    if s.respuesta:
+        partes.append("\n".join(s.respuesta))
+    return "\n\n".join(partes)

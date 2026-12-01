@@ -168,6 +168,7 @@ QPushButton#Key[tipo="op"] { color: {muted}; font-size: 17px; }
 QPushButton#Key[tipo="enter"] { background-color: {red}; color: {on_red}; font-size: 17px; }
 QPushButton#Key[tipo="enter"]:hover { background-color: {red_h}; }
 QPushButton#Key[tipo="enter"]:pressed { background-color: {red_p}; }
+QPushButton#Key[activo="true"] { background-color: {red}; color: {on_red}; border: 1px solid {red}; }
 
 /* ── Menú deslizable y panel de teoremas ────────────────────── */
 QWidget#Scrim { background-color: {scrim}; }
@@ -195,6 +196,18 @@ QToolButton#DrawerSettings::menu-indicator { image: none; width: 0; }
 QLabel#NavSub { color: {muted}; font-size: 12px; }
 QTextBrowser#SheetText {
     background: transparent; border: none; font-family: "{sans}"; font-size: 13px; padding: 0 8px;
+}
+
+/* ── Apartado lateral de copia en papel ─────────────────────── */
+QFrame#PaperPane { background-color: {surface}; border-left: 1px solid {sep}; }
+QLineEdit#PaperInput {
+    background-color: {fill}; color: {text}; border: 1px solid transparent;
+    border-radius: 8px; padding: 4px 8px; font-family: "{mono}"; font-size: 13px; font-weight: 600;
+}
+QLineEdit#PaperInput:focus { border: 1px solid {focus}; }
+QPlainTextEdit#PaperText {
+    background-color: {surface}; color: {text}; border: none;
+    font-family: "{mono}"; font-size: 12.5px; padding: 4px 8px;
 }
 
 /* ── Entradas ────────────────────────────────────────────────── */
